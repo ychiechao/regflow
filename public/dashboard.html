@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegFlow — 我的活動</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f4f6fb; min-height: 100vh; }
+    header {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white; padding: 16px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 20px; font-weight: 700; }
+    .user-info { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    header img { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); }
+    .logout-btn {
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3);
+      color: white; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 16px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .page-title { font-size: 22px; font-weight: 700; color: #333; }
+    .btn-create {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white; border: none; padding: 12px 24px;
+      border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .events-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;
+    }
+    .event-card {
+      background: white; border-radius: 16px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      border-top: 4px solid transparent;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .event-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+    .event-card.open { border-top-color: #10b981; }
+    .event-card.scheduled { border-top-color: #f59e0b; }
+    .event-card.closed { border-top-color: #ef4444; }
+    .event-title { font-size: 16px; font-weight: 700; color: #222; margin-bottom: 8px; }
+    .event-meta { font-size: 13px; color: #888; margin-bottom: 16px; }
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 600; margin-bottom: 12px;
+    }
+    .badge.open { background: #d1fae5; color: #065f46; }
+    .badge.scheduled { background: #fef3c7; color: #b45309; }
+    .badge.closed { background: #fee2e2; color: #991b1b; }
+    .event-stats { display: flex; gap: 16px; margin-bottom: 16px; }
+    .stat { text-align: center; }
+    .stat-num { font-size: 22px; font-weight: 700; color: #667eea; }
+    .stat-lbl { font-size: 11px; color: #aaa; }
+    .event-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 7px 14px; border-radius: 8px; border: none;
+      cursor: pointer; font-size: 13px; font-weight: 600;
+    }
+    .btn-primary { background: #667eea; color: white; }
+    .btn-secondary { background: #f0f0f5; color: #555; }
+    .btn-danger { background: #fee2e2; color: #991b1b; }
+    .empty-state {
+      text-align: center; padding: 64px 32px; color: #aaa;
+    }
+    .empty-state .icon { font-size: 64px; margin-bottom: 16px; }
+    .empty-state p { font-size: 16px; margin-bottom: 24px; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5); z-index: 100;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: white; border-radius: 20px; padding: 32px;
+      width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal h2 { font-size: 20px; font-weight: 700; margin-bottom: 24px; color: #222; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #555; margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%; padding: 10px 14px; border: 2px solid #e5e7eb;
+      border-radius: 10px; font-size: 14px; outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #667eea; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .status-radios { display: flex; gap: 12px; }
+    .status-radio { flex: 1; }
+    .status-radio input[type=radio] { display: none; }
+    .status-radio label {
+      display: block; padding: 10px; border: 2px solid #e5e7eb;
+      border-radius: 10px; text-align: center; cursor: pointer;
+      font-size: 13px; font-weight: 600; color: #666;
+    }
+    .status-radio input:checked + label {
+      border-color: #667eea; background: #f0f0ff; color: #667eea;
+    }
+    .scheduled-fields { display: none; margin-top: 12px; }
+    .scheduled-fields.visible { display: block; }
+    .modal-actions { display: flex; gap: 12px; margin-top: 24px; }
+    .modal-actions .btn { flex: 1; padding: 12px; font-size: 15px; }
+    .copy-link {
+      display: flex; align-items: center; gap: 8px; margin-top: 4px;
+    }
+    .copy-link input { flex: 1; background: #f8f8f8; color: #666; font-size: 12px; }
+    .copy-link button {
+      white-space: nowrap; padding: 8px 12px; background: #667eea;
+      color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 12px;
+    }
+    #loadingMsg { text-align: center; padding: 48px; color: #aaa; font-size: 16px; }
+  </style>
+</head>
+<body>
+<div id="loadingMsg">🔄 驗證身份中...</div>
+<div id="app" style="display:none">
+  <header>
+    <h1>📋 RegFlow</h1>
+    <div class="user-info">
+      <img id="userPhoto" src="" alt="">
+      <span id="userName"></span>
+      <button class="logout-btn" onclick="logout()">登出</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="top-bar">
+      <div class="page-title">我的活動</div>
+      <button class="btn-create" onclick="openCreateModal()">＋ 建立新活動</button>
+    </div>
+    <div class="events-grid" id="eventsGrid">
+      <div style="text-align:center;color:#aaa;padding:32px;grid-column:1/-1">載入中...</div>
+    </div>
+  </main>
+</div>
+
+<!-- Create/Edit Modal -->
+<div class="modal-overlay" id="createModal">
+  <div class="modal">
+    <h2 id="modalTitle">建立新活動</h2>
+
+    <div class="form-group">
+      <label>活動名稱 *</label>
+      <input type="text" id="fTitle" placeholder="例：2025 暑期程式營報名">
+    </div>
+
+    <div class="form-group">
+      <label>報名狀態</label>
+      <div class="status-radios">
+        <div class="status-radio">
+          <input type="radio" name="fStatus" id="sOpen" value="open">
+          <label for="sOpen">🟢 立即開放</label>
+        </div>
+        <div class="status-radio">
+          <input type="radio" name="fStatus" id="sScheduled" value="scheduled">
+          <label for="sScheduled">⏰ 預約開放</label>
+        </div>
+        <div class="status-radio">
+          <input type="radio" name="fStatus" id="sClosed" value="closed" checked>
+          <label for="sClosed">🔴 暫不開放</label>
+        </div>
+      </div>
+      <div class="scheduled-fields" id="scheduledFields">
+        <label style="margin-top:8px">開放時間</label>
+        <input type="datetime-local" id="fScheduledTime">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>正取名額</label>
+        <input type="number" id="fLimit" value="30" min="1">
+      </div>
+      <div class="form-group">
+        <label>備取名額</label>
+        <input type="number" id="fWaitlist" value="0" min="0">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Google 試算表 ID（選填）</label>
+      <input type="text" id="fSheetId" placeholder="試算表網址中的 spreadsheetId">
+    </div>
+
+    <div class="form-group">
+      <label>Apps Script 網址（選填）</label>
+      <input type="text" id="fScriptUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <div style="font-size:12px;color:#aaa;margin-top:4px">⚡ 報名資料自動寫入你的 Google 試算表</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveEvent()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Event Settings Modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h2 id="settingsTitle">活動設定</h2>
+
+    <div class="form-group">
+      <label>報名連結</label>
+      <div class="copy-link">
+        <input type="text" id="eventLink" readonly>
+        <button onclick="copyLink()">複製</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>報名狀態</label>
+      <div class="status-radios">
+        <div class="status-radio">
+          <input type="radio" name="sStatus" id="ssOpen" value="open">
+          <label for="ssOpen">🟢 立即開放</label>
+        </div>
+        <div class="status-radio">
+          <input type="radio" name="sStatus" id="ssScheduled" value="scheduled">
+          <label for="ssScheduled">⏰ 預約開放</label>
+        </div>
+        <div class="status-radio">
+          <input type="radio" name="sStatus" id="ssClosed" value="closed">
+          <label for="ssClosed">🔴 關閉</label>
+        </div>
+      </div>
+      <div class="scheduled-fields" id="ssScheduledFields">
+        <label style="margin-top:8px">開放時間</label>
+        <input type="datetime-local" id="ssScheduledTime">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>正取名額</label>
+        <input type="number" id="ssLimit">
+      </div>
+      <div class="form-group">
+        <label>備取名額</label>
+        <input type="number" id="ssWaitlist">
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-danger" onclick="deleteEvent()">刪除活動</button>
+      <button class="btn btn-secondary" onclick="closeSettingsModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveSettings()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import { getAuth, signOut, onAuthStateChanged }
+    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+  import {
+    getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
+    query, where, orderBy, serverTimestamp
+  } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+  const firebaseConfig = FIREBASE_CONFIG_PLACEHOLDER;
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  let currentUser = null;
+  let editingEventId = null;
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) { window.location.href = '/'; return; }
+
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    if (!snap.exists() || !snap.data().enabled) {
+      alert('帳號尚未啟用，請聯繫管理員。');
+      signOut(auth); window.location.href = '/'; return;
+    }
+
+    currentUser = user;
+    document.getElementById('loadingMsg').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('userName').textContent = user.displayName;
+    document.getElementById('userPhoto').src = user.photoURL;
+
+    loadEvents();
+  });
+
+  async function loadEvents() {
+    const q = query(
+      collection(db, 'events'),
+      where('ownerId', '==', currentUser.uid),
+      orderBy('createdAt', 'desc')
+    );
+    const snaps = await getDocs(q);
+    const grid = document.getElementById('eventsGrid');
+
+    if (snaps.empty) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+        <div class="icon">📋</div>
+        <p>還沒有活動，點擊「建立新活動」開始！</p>
+      </div>`;
+      return;
+    }
+
+    grid.innerHTML = snaps.docs.map(d => {
+      const e = d.data();
+      const id = d.id;
+      const statusClass = e.isOpen ? 'open' : (e.scheduledOpenTime ? 'scheduled' : 'closed');
+      const statusLabel = e.isOpen ? '開放中' : (e.scheduledOpenTime ? '預約中' : '已關閉');
+      const date = e.createdAt?.toDate?.()?.toLocaleDateString('zh-TW') || '-';
+      const count = e.count || 0;
+      const limit = e.limit || 0;
+      const wCount = e.waitlistCount || 0;
+      const wLimit = e.waitlistLimit || 0;
+
+      return `<div class="event-card ${statusClass}">
+        <div class="badge ${statusClass}">${statusLabel}</div>
+        <div class="event-title">${e.title}</div>
+        <div class="event-meta">建立於 ${date}</div>
+        <div class="event-stats">
+          <div class="stat">
+            <div class="stat-num">${count}</div>
+            <div class="stat-lbl">正取 / ${limit}</div>
+          </div>
+          ${wLimit > 0 ? `<div class="stat">
+            <div class="stat-num" style="color:#f59e0b">${wCount}</div>
+            <div class="stat-lbl">備取 / ${wLimit}</div>
+          </div>` : ''}
+        </div>
+        <div class="event-actions">
+          <button class="btn btn-primary" onclick="window.open('/e/${id}','_blank')">🔗 報名頁</button>
+          <button class="btn btn-secondary" onclick="openSettings('${id}')">⚙️ 設定</button>
+          <button class="btn btn-secondary" onclick="window.open('/data.html?id=${id}','_blank')">📊 名單</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Create modal
+  window.openCreateModal = () => {
+    editingEventId = null;
+    document.getElementById('modalTitle').textContent = '建立新活動';
+    document.getElementById('fTitle').value = '';
+    document.getElementById('sClosed').checked = true;
+    document.getElementById('fLimit').value = '30';
+    document.getElementById('fWaitlist').value = '0';
+    document.getElementById('fSheetId').value = '';
+    document.getElementById('fScriptUrl').value = '';
+    document.getElementById('scheduledFields').classList.remove('visible');
+    document.getElementById('createModal').classList.add('active');
+  };
+
+  // Status radio listeners
+  document.querySelectorAll('input[name="fStatus"]').forEach(r => {
+    r.addEventListener('change', () => {
+      document.getElementById('scheduledFields').classList.toggle('visible', r.value === 'scheduled' && r.checked);
+    });
+  });
+
+  document.querySelectorAll('input[name="sStatus"]').forEach(r => {
+    r.addEventListener('change', () => {
+      document.getElementById('ssScheduledFields').classList.toggle('visible', r.value === 'scheduled' && r.checked);
+    });
+  });
+
+  window.closeModal = () => document.getElementById('createModal').classList.remove('active');
+
+  window.saveEvent = async () => {
+    const title = document.getElementById('fTitle').value.trim();
+    if (!title) { alert('請輸入活動名稱'); return; }
+
+    const statusVal = document.querySelector('input[name="fStatus"]:checked').value;
+    const isOpen = statusVal === 'open';
+    const scheduledOpenTime = statusVal === 'scheduled' ? document.getElementById('fScheduledTime').value : null;
+
+    const data = {
+      title,
+      isOpen,
+      scheduledOpenTime: scheduledOpenTime || null,
+      limit: parseInt(document.getElementById('fLimit').value) || 30,
+      waitlistLimit: parseInt(document.getElementById('fWaitlist').value) || 0,
+      sheetId: document.getElementById('fSheetId').value.trim() || null,
+      appsScriptUrl: document.getElementById('fScriptUrl').value.trim() || null,
+      ownerId: currentUser.uid,
+      ownerEmail: currentUser.email,
+      count: 0,
+      waitlistCount: 0,
+      createdAt: serverTimestamp(),
+    };
+
+    await addDoc(collection(db, 'events'), data);
+    closeModal();
+    loadEvents();
+  };
+
+  // Settings modal
+  let settingsEventId = null;
+  window.openSettings = async (id) => {
+    settingsEventId = id;
+    const snap = await getDoc(doc(db, 'events', id));
+    const e = snap.data();
+
+    document.getElementById('settingsTitle').textContent = e.title;
+    document.getElementById('eventLink').value = `${location.origin}/e/${id}`;
+    document.getElementById('ssLimit').value = e.limit || 30;
+    document.getElementById('ssWaitlist').value = e.waitlistLimit || 0;
+
+    if (e.isOpen) document.getElementById('ssOpen').checked = true;
+    else if (e.scheduledOpenTime) {
+      document.getElementById('ssScheduled').checked = true;
+      document.getElementById('ssScheduledFields').classList.add('visible');
+      document.getElementById('ssScheduledTime').value = e.scheduledOpenTime;
+    } else document.getElementById('ssClosed').checked = true;
+
+    document.getElementById('settingsModal').classList.add('active');
+  };
+
+  window.closeSettingsModal = () => {
+    document.getElementById('settingsModal').classList.remove('active');
+    document.getElementById('ssScheduledFields').classList.remove('visible');
+  };
+
+  window.saveSettings = async () => {
+    const statusVal = document.querySelector('input[name="sStatus"]:checked').value;
+    const isOpen = statusVal === 'open';
+    const scheduledOpenTime = statusVal === 'scheduled' ? document.getElementById('ssScheduledTime').value : null;
+
+    await updateDoc(doc(db, 'events', settingsEventId), {
+      isOpen,
+      scheduledOpenTime: scheduledOpenTime || null,
+      limit: parseInt(document.getElementById('ssLimit').value) || 30,
+      waitlistLimit: parseInt(document.getElementById('ssWaitlist').value) || 0,
+    });
+    closeSettingsModal();
+    loadEvents();
+  };
+
+  window.deleteEvent = async () => {
+    if (!confirm('確定要刪除此活動？此操作無法復原。')) return;
+    await deleteDoc(doc(db, 'events', settingsEventId));
+    closeSettingsModal();
+    loadEvents();
+  };
+
+  window.copyLink = () => {
+    const el = document.getElementById('eventLink');
+    navigator.clipboard.writeText(el.value);
+    alert('連結已複製！');
+  };
+
+  window.logout = () => signOut(auth).then(() => window.location.href = '/');
+</script>
+</body>
+</html>

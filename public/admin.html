@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RegFlow — 超管後台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f4f6fb;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 20px; font-weight: 700; }
+    header .user-info { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    header img { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); }
+    .logout-btn {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.3);
+      color: white;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    main { max-width: 900px; margin: 0 auto; padding: 32px 16px; }
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #333;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 8px 12px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+    td {
+      padding: 12px;
+      border-bottom: 1px solid #f8f8f8;
+      font-size: 14px;
+      color: #333;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge.super { background: #fef3c7; color: #b45309; }
+    .badge.user { background: #e0e7ff; color: #4338ca; }
+    .badge.enabled { background: #d1fae5; color: #065f46; }
+    .badge.disabled { background: #fee2e2; color: #991b1b; }
+    .action-btn {
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      margin-right: 4px;
+    }
+    .btn-enable { background: #d1fae5; color: #065f46; }
+    .btn-disable { background: #fee2e2; color: #991b1b; }
+    .btn-super { background: #fef3c7; color: #b45309; }
+    .btn-user { background: #e0e7ff; color: #4338ca; }
+    .user-avatar {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .empty-msg { text-align: center; color: #aaa; padding: 32px; font-size: 14px; }
+    #loadingMsg { text-align: center; padding: 48px; color: #aaa; font-size: 16px; }
+  </style>
+</head>
+<body>
+<div id="loadingMsg">🔄 驗證身份中...</div>
+<div id="app" style="display:none">
+  <header>
+    <h1>🛡️ RegFlow 超管後台</h1>
+    <div class="user-info">
+      <img id="adminPhoto" src="" alt="">
+      <span id="adminName"></span>
+      <button class="logout-btn" onclick="logout()">登出</button>
+    </div>
+  </header>
+  <main>
+    <div class="section-title">👥 使用者管理</div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>使用者</th>
+            <th>Email</th>
+            <th>狀態</th>
+            <th>角色</th>
+            <th>註冊時間</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="usersTable">
+          <tr><td colspan="6" class="empty-msg">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-title">📋 所有活動</div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>活動名稱</th>
+            <th>擁有者</th>
+            <th>報名狀態</th>
+            <th>人數</th>
+            <th>建立時間</th>
+            <th>連結</th>
+          </tr>
+        </thead>
+        <tbody id="eventsTable">
+          <tr><td colspan="6" class="empty-msg">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import { getAuth, signOut, onAuthStateChanged }
+    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+  import { getFirestore, collection, doc, getDoc, getDocs, updateDoc, orderBy, query }
+    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+  const firebaseConfig = FIREBASE_CONFIG_PLACEHOLDER;
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) { window.location.href = '/'; return; }
+
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    if (!snap.exists() || snap.data().role !== 'super') {
+      window.location.href = '/dashboard.html';
+      return;
+    }
+
+    document.getElementById('loadingMsg').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('adminName').textContent = user.displayName;
+    document.getElementById('adminPhoto').src = user.photoURL;
+
+    loadUsers();
+    loadEvents();
+  });
+
+  async function loadUsers() {
+    const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
+    const snaps = await getDocs(q);
+    const tbody = document.getElementById('usersTable');
+    if (snaps.empty) { tbody.innerHTML = '<tr><td colspan="6" class="empty-msg">尚無使用者</td></tr>'; return; }
+
+    tbody.innerHTML = snaps.docs.map(d => {
+      const u = d.data();
+      const date = u.createdAt ? new Date(u.createdAt).toLocaleDateString('zh-TW') : '-';
+      return `<tr>
+        <td><img class="user-avatar" src="${u.photo||''}" onerror="this.style.display='none'">${u.name||'-'}</td>
+        <td>${u.email||'-'}</td>
+        <td><span class="badge ${u.enabled?'enabled':'disabled'}">${u.enabled?'已啟用':'待審核'}</span></td>
+        <td><span class="badge ${u.role}">${u.role==='super'?'超管':'一般'}</span></td>
+        <td>${date}</td>
+        <td>
+          ${u.enabled
+            ? `<button class="action-btn btn-disable" onclick="toggleUser('${d.id}', false)">停用</button>`
+            : `<button class="action-btn btn-enable" onclick="toggleUser('${d.id}', true)">啟用</button>`}
+          ${u.role==='super'
+            ? `<button class="action-btn btn-user" onclick="setRole('${d.id}','user')">降為一般</button>`
+            : `<button class="action-btn btn-super" onclick="setRole('${d.id}','super')">設為超管</button>`}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function loadEvents() {
+    const q = query(collection(db, 'events'), orderBy('createdAt', 'desc'));
+    const snaps = await getDocs(q);
+    const tbody = document.getElementById('eventsTable');
+    if (snaps.empty) { tbody.innerHTML = '<tr><td colspan="6" class="empty-msg">尚無活動</td></tr>'; return; }
+
+    tbody.innerHTML = snaps.docs.map(d => {
+      const e = d.data();
+      const date = e.createdAt ? new Date(e.createdAt).toLocaleDateString('zh-TW') : '-';
+      const status = e.isOpen ? '<span class="badge enabled">開放中</span>'
+                   : e.scheduledOpenTime ? '<span class="badge user">預約中</span>'
+                   : '<span class="badge disabled">已關閉</span>';
+      return `<tr>
+        <td>${e.title||'-'}</td>
+        <td style="font-size:12px;color:#666">${e.ownerEmail||'-'}</td>
+        <td>${status}</td>
+        <td>${e.count||0} / ${e.limit||'-'}</td>
+        <td>${date}</td>
+        <td><a href="/e/${d.id}" target="_blank" style="color:#667eea;font-size:13px">🔗 開啟</a></td>
+      </tr>`;
+    }).join('');
+  }
+
+  window.toggleUser = async (uid, enabled) => {
+    await updateDoc(doc(db, 'users', uid), { enabled });
+    loadUsers();
+  };
+
+  window.setRole = async (uid, role) => {
+    await updateDoc(doc(db, 'users', uid), { role });
+    loadUsers();
+  };
+
+  window.logout = () => signOut(auth).then(() => window.location.href = '/');
+</script>
+</body>
+</html>

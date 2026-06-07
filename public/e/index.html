@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>活動報名</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 40%, #f64f59 100%);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 24px 16px;
+    }
+    .container { max-width: 600px; margin: 0 auto; }
+    .hero {
+      text-align: center; color: white; padding: 32px 0 24px;
+    }
+    .hero h1 { font-size: 28px; font-weight: 800; margin-bottom: 8px; text-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+    .hero p { font-size: 14px; opacity: 0.9; }
+    .card {
+      background: white; border-radius: 20px; padding: 28px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.15); margin-bottom: 16px;
+    }
+    /* Countdown */
+    .countdown { text-align: center; padding: 8px 0; }
+    .countdown h3 { font-size: 14px; color: #888; margin-bottom: 16px; }
+    .countdown-timer {
+      display: flex; justify-content: center; gap: 12px;
+    }
+    .time-block {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white; border-radius: 12px; padding: 12px 16px;
+      min-width: 60px; text-align: center;
+    }
+    .time-num { font-size: 28px; font-weight: 800; }
+    .time-lbl { font-size: 11px; opacity: 0.8; }
+    .time-sep { font-size: 28px; font-weight: 800; color: #667eea; padding-top: 12px; }
+    /* Stats */
+    .stats { display: flex; gap: 16px; margin-bottom: 20px; }
+    .stat {
+      flex: 1; text-align: center; background: #f8f8ff;
+      border-radius: 12px; padding: 12px;
+    }
+    .stat-num { font-size: 24px; font-weight: 700; color: #667eea; }
+    .stat-num.waitlist { color: #f59e0b; }
+    .stat-lbl { font-size: 12px; color: #888; }
+    /* Form */
+    .form-title { font-size: 18px; font-weight: 700; color: #222; margin-bottom: 20px; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #555; margin-bottom: 6px; }
+    .required { color: #ef4444; margin-left: 2px; }
+    input[type=text], input[type=email], textarea, select {
+      width: 100%; padding: 11px 14px;
+      border: 2px solid #e5e7eb; border-radius: 10px;
+      font-size: 14px; outline: none; transition: border-color 0.2s;
+    }
+    input:focus, textarea:focus, select:focus { border-color: #667eea; }
+    textarea { resize: vertical; min-height: 80px; }
+    .radio-group, .checkbox-group { display: flex; flex-direction: column; gap: 8px; }
+    .radio-option, .checkbox-option {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; border: 2px solid #e5e7eb;
+      border-radius: 10px; cursor: pointer;
+    }
+    .radio-option:hover, .checkbox-option:hover { border-color: #667eea; background: #f8f8ff; }
+    .radio-option input, .checkbox-option input { accent-color: #667eea; width: 16px; height: 16px; }
+    .btn-submit {
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white; border: none; border-radius: 12px;
+      font-size: 16px; font-weight: 700; cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+      margin-top: 8px;
+    }
+    .btn-submit:hover { transform: translateY(-1px); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+    /* States */
+    .closed-msg { text-align: center; padding: 32px 0; }
+    .closed-msg .icon { font-size: 48px; margin-bottom: 16px; }
+    .closed-msg h2 { font-size: 20px; color: #555; }
+    /* Success */
+    #successScreen { display: none; }
+    #successScreen .icon { font-size: 64px; text-align: center; margin-bottom: 16px; }
+    #successScreen h2 { font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+    #successScreen p { text-align: center; color: #666; font-size: 14px; }
+    .waitlist-tag {
+      display: inline-block; background: #fef3c7; color: #b45309;
+      padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    }
+    /* Public list */
+    .list-title { font-size: 15px; font-weight: 700; color: #333; margin-bottom: 14px; }
+    .reg-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px;
+    }
+    .reg-item:last-child { border-bottom: none; }
+    .reg-name { font-weight: 600; color: #333; }
+    .reg-meta { font-size: 12px; color: #aaa; }
+    #loadingState { text-align: center; padding: 48px; color: #aaa; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div id="loadingState" class="card">🔄 載入中...</div>
+
+  <div id="mainContent" style="display:none">
+    <div class="hero">
+      <h1 id="eventTitle">活動報名</h1>
+      <p id="eventSubtitle"></p>
+    </div>
+
+    <!-- Countdown -->
+    <div class="card" id="countdownCard" style="display:none">
+      <div class="countdown">
+        <h3>⏰ 報名開放倒數</h3>
+        <div class="countdown-timer">
+          <div class="time-block"><div class="time-num" id="cd-days">00</div><div class="time-lbl">天</div></div>
+          <div class="time-sep">:</div>
+          <div class="time-block"><div class="time-num" id="cd-hours">00</div><div class="time-lbl">時</div></div>
+          <div class="time-sep">:</div>
+          <div class="time-block"><div class="time-num" id="cd-minutes">00</div><div class="time-lbl">分</div></div>
+          <div class="time-sep">:</div>
+          <div class="time-block"><div class="time-num" id="cd-seconds">00</div><div class="time-lbl">秒</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Registration form -->
+    <div class="card" id="formCard">
+      <!-- Stats -->
+      <div class="stats" id="statsArea"></div>
+
+      <!-- Closed message -->
+      <div class="closed-msg" id="closedMsg" style="display:none">
+        <div class="icon">🔒</div>
+        <h2>報名尚未開放</h2>
+      </div>
+
+      <!-- Form -->
+      <div id="formArea" style="display:none">
+        <div class="form-title" id="formTitle">填寫報名資料</div>
+        <form id="regForm">
+          <div class="form-group">
+            <label>Email <span class="required">*</span></label>
+            <input type="email" id="fEmail" required placeholder="your@email.com">
+          </div>
+          <div id="dynamicFields"></div>
+          <button type="submit" class="btn-submit" id="submitBtn">立即報名</button>
+        </form>
+      </div>
+
+      <!-- Success -->
+      <div id="successScreen">
+        <div class="icon" id="successIcon">🎉</div>
+        <h2 id="successTitle">報名成功！</h2>
+        <p id="successMsg"></p>
+      </div>
+    </div>
+
+    <!-- Public list -->
+    <div class="card" id="listCard" style="display:none">
+      <div class="list-title">📋 已報名名單</div>
+      <div id="regList"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import {
+    getFirestore, doc, getDoc, collection, addDoc, getDocs,
+    updateDoc, increment, arrayUnion, query, orderBy
+  } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+  const firebaseConfig = FIREBASE_CONFIG_PLACEHOLDER;
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // Get event ID from URL: /e/EVENT_ID
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  const eventId = pathParts[pathParts.length - 1];
+
+  if (!eventId || eventId === 'index.html') {
+    document.getElementById('loadingState').innerHTML = '❌ 無效的報名連結';
+    throw new Error('No event ID');
+  }
+
+  let eventData = null;
+  let formSchema = [];
+
+  async function init() {
+    const snap = await getDoc(doc(db, 'events', eventId));
+    if (!snap.exists()) {
+      document.getElementById('loadingState').innerHTML = '❌ 活動不存在';
+      return;
+    }
+
+    eventData = snap.data();
+
+    // Auto-open if scheduled time passed
+    if (!eventData.isOpen && eventData.scheduledOpenTime) {
+      if (Date.now() >= new Date(eventData.scheduledOpenTime).getTime()) {
+        eventData.isOpen = true;
+        eventData.scheduledOpenTime = null;
+        await updateDoc(doc(db, 'events', eventId), { isOpen: true, scheduledOpenTime: null });
+      }
+    }
+
+    document.title = eventData.title + ' — RegFlow';
+    document.getElementById('eventTitle').textContent = eventData.title;
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('mainContent').style.display = 'block';
+
+    formSchema = eventData.formSchema || [];
+    renderStats();
+    renderForm();
+    renderPublicList();
+
+    if (!eventData.isOpen && eventData.scheduledOpenTime) {
+      startCountdown(new Date(eventData.scheduledOpenTime));
+    }
+  }
+
+  function renderStats() {
+    const limit = eventData.limit || 0;
+    const waitlistLimit = eventData.waitlistLimit || 0;
+    const count = eventData.count || 0;
+    const wCount = eventData.waitlistCount || 0;
+
+    let html = `<div class="stat">
+      <div class="stat-num">${count}</div>
+      <div class="stat-lbl">已報名 / ${limit} 名額</div>
+    </div>`;
+    if (waitlistLimit > 0) {
+      html += `<div class="stat">
+        <div class="stat-num waitlist">${wCount}</div>
+        <div class="stat-lbl">備取 / ${waitlistLimit}</div>
+      </div>`;
+    }
+    document.getElementById('statsArea').innerHTML = html;
+  }
+
+  function renderForm() {
+    const count = eventData.count || 0;
+    const limit = eventData.limit || 0;
+    const waitlistLimit = eventData.waitlistLimit || 0;
+    const wCount = eventData.waitlistCount || 0;
+    const full = count >= limit;
+    const waitlistFull = wCount >= waitlistLimit;
+
+    if (!eventData.isOpen) {
+      if (!eventData.scheduledOpenTime) {
+        document.getElementById('closedMsg').style.display = 'block';
+      }
+      return;
+    }
+
+    if (full && waitlistLimit === 0) {
+      document.getElementById('closedMsg').innerHTML = '<div class="icon">😔</div><h2>名額已額滿</h2>';
+      document.getElementById('closedMsg').style.display = 'block';
+      return;
+    }
+
+    if (full && waitlistFull) {
+      document.getElementById('closedMsg').innerHTML = '<div class="icon">😔</div><h2>正取及備取名額均已額滿</h2>';
+      document.getElementById('closedMsg').style.display = 'block';
+      return;
+    }
+
+    document.getElementById('formArea').style.display = 'block';
+    if (full && waitlistLimit > 0) {
+      document.getElementById('submitBtn').textContent = '加入備取候補';
+      document.getElementById('formTitle').textContent = '正取已額滿，填寫備取資料';
+    }
+
+    renderDynamicFields();
+    document.getElementById('regForm').addEventListener('submit', handleSubmit);
+  }
+
+  function renderDynamicFields() {
+    const container = document.getElementById('dynamicFields');
+    container.innerHTML = formSchema.map(field => {
+      const req = field.required ? '<span class="required">*</span>' : '';
+      let input = '';
+
+      if (field.type === 'RADIO') {
+        input = `<div class="radio-group">${field.options.map(o =>
+          `<label class="radio-option"><input type="radio" name="field_${field.id}" value="${o}" ${field.required?'required':''}>${o}</label>`
+        ).join('')}</div>`;
+      } else if (field.type === 'CHECKBOX') {
+        input = `<div class="checkbox-group">${field.options.map(o =>
+          `<label class="checkbox-option"><input type="checkbox" name="field_${field.id}" value="${o}">${o}</label>`
+        ).join('')}</div>`;
+      } else if (field.type === 'TEXTAREA') {
+        input = `<textarea name="field_${field.id}" ${field.required?'required':''}></textarea>`;
+      } else {
+        input = `<input type="text" name="field_${field.id}" ${field.required?'required':''}>`;
+      }
+
+      return `<div class="form-group"><label>${field.title} ${req}</label>${input}</div>`;
+    }).join('');
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.textContent = '報名中...';
+
+    const email = document.getElementById('fEmail').value.trim().toLowerCase();
+    const formData = { email };
+
+    formSchema.forEach(field => {
+      if (field.type === 'CHECKBOX') {
+        const checked = [...document.querySelectorAll(`input[name="field_${field.id}"]:checked`)]
+          .map(el => el.value);
+        formData[field.title] = checked.join(', ');
+      } else if (field.type === 'RADIO') {
+        const el = document.querySelector(`input[name="field_${field.id}"]:checked`);
+        formData[field.title] = el ? el.value : '';
+      } else {
+        const el = document.querySelector(`[name="field_${field.id}"]`);
+        formData[field.title] = el ? el.value.trim() : '';
+      }
+    });
+
+    try {
+      // Check duplicate email in Firestore
+      const emailsSnap = await getDocs(query(collection(db, 'events', eventId, 'registrations')));
+      const existingEmails = emailsSnap.docs.map(d => d.data().email?.toLowerCase());
+      if (existingEmails.includes(email)) {
+        alert('此 Email 已報名過，無法重複報名。');
+        btn.disabled = false; btn.textContent = '立即報名'; return;
+      }
+
+      const count = eventData.count || 0;
+      const limit = eventData.limit || 0;
+      const isWaitlist = count >= limit;
+      const status = isWaitlist ? '備取' : '正取';
+      const seq = count + 1;
+
+      // Build anonymized name
+      const studentName = formData['學生姓名'] || formData['姓名'] || '';
+      const anonName = anonymizeName(studentName);
+
+      const regData = {
+        ...formData,
+        status,
+        seq,
+        timestamp: new Date().toISOString(),
+        eventId,
+      };
+
+      await addDoc(collection(db, 'events', eventId, 'registrations'), regData);
+
+      // Update event counters
+      const updateData = { count: increment(1) };
+      if (isWaitlist) updateData.waitlistCount = increment(1);
+      await updateDoc(doc(db, 'events', eventId), updateData);
+
+      // Update public list
+      if (anonName) {
+        const publicEntry = {
+          seq, name: anonName, time: new Date().toLocaleString('zh-TW'),
+          waitlist: isWaitlist
+        };
+        await updateDoc(doc(db, 'events', eventId), {
+          publicList: arrayUnion(publicEntry)
+        });
+      }
+
+      // Send to Apps Script if configured
+      if (eventData.appsScriptUrl) {
+        fetch(eventData.appsScriptUrl, {
+          method: 'POST', mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(regData),
+        }).catch(() => {});
+      }
+
+      // Show success
+      document.getElementById('formArea').style.display = 'none';
+      document.getElementById('closedMsg').style.display = 'none';
+      const successScreen = document.getElementById('successScreen');
+      successScreen.style.display = 'block';
+      if (isWaitlist) {
+        document.getElementById('successIcon').textContent = '📋';
+        document.getElementById('successTitle').textContent = '已加入備取候補！';
+        document.getElementById('successMsg').textContent = `您的備取序號為 ${seq}，若有正取名額釋出將會通知您。`;
+      } else {
+        document.getElementById('successIcon').textContent = '🎉';
+        document.getElementById('successTitle').textContent = '報名成功！';
+        document.getElementById('successMsg').textContent = `您的序號為 ${seq}，感謝您的報名！`;
+      }
+
+      eventData.count = seq;
+      if (isWaitlist) eventData.waitlistCount = (eventData.waitlistCount || 0) + 1;
+      renderStats();
+      renderPublicList();
+    } catch (err) {
+      alert('報名失敗：' + err.message);
+      btn.disabled = false;
+      btn.textContent = '立即報名';
+    }
+  }
+
+  async function renderPublicList() {
+    const snap = await getDoc(doc(db, 'events', eventId));
+    const list = (snap.data()?.publicList || []).sort((a, b) => a.seq - b.seq);
+    if (!list.length) return;
+
+    document.getElementById('listCard').style.display = 'block';
+    document.getElementById('regList').innerHTML = list.map(r => `
+      <div class="reg-item">
+        <div>
+          <span class="reg-name">${r.seq}. ${r.name}</span>
+          ${r.waitlist ? ' <span class="waitlist-tag">備取</span>' : ''}
+        </div>
+        <div class="reg-meta">${r.time}</div>
+      </div>
+    `).join('');
+  }
+
+  function startCountdown(targetDate) {
+    document.getElementById('countdownCard').style.display = 'block';
+    const tick = () => {
+      const diff = targetDate - Date.now();
+      if (diff <= 0) { location.reload(); return; }
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      document.getElementById('cd-days').textContent = String(d).padStart(2, '0');
+      document.getElementById('cd-hours').textContent = String(h).padStart(2, '0');
+      document.getElementById('cd-minutes').textContent = String(m).padStart(2, '0');
+      document.getElementById('cd-seconds').textContent = String(s).padStart(2, '0');
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  function anonymizeName(name) {
+    if (!name) return '';
+    const n = [...name];
+    if (n.length <= 1) return name;
+    if (n.length === 2) return n[0] + 'O';
+    return n[0] + 'O'.repeat(n.length - 2) + n[n.length - 1];
+  }
+
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuper() {
+      return isSignedIn() && getUserData().role == 'super';
+    }
+
+    function isEnabled() {
+      return isSignedIn() && getUserData().enabled == true;
+    }
+
+    function isOwner(eventOwnerId) {
+      return isSignedIn() && request.auth.uid == eventOwnerId;
+    }
+
+    // Users collection
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isSuper());
+      allow write: if isSuper();
+      // Allow user to update their own non-role fields
+      allow update: if isSignedIn() && request.auth.uid == uid
+                    && !('role' in request.resource.data)
+                    && !('enabled' in request.resource.data);
+      // Allow first-time user creation (self-registration)
+      allow create: if isSignedIn() && request.auth.uid == uid
+                    && request.resource.data.role == 'user'
+                    && request.resource.data.enabled == false;
+    }
+
+    // Events collection
+    match /events/{eventId} {
+      allow read: if true; // Public can read event info
+      allow create: if isEnabled();
+      allow update, delete: if isEnabled() && (isOwner(resource.data.ownerId) || isSuper());
+
+      // Registrations subcollection
+      match /registrations/{regId} {
+        allow read: if isEnabled() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid
+          || isSuper()
+        );
+        allow create: if true; // Public can register
+        allow update, delete: if isEnabled() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid
+          || isSuper()
+        );
+      }
+
+      // Public summary (anonymized list)
+      match /public/{docId} {
+        allow read: if true;
+        allow write: if isEnabled() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid
+          || isSuper()
+        );
+      }
+    }
+  }
+}
